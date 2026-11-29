@@ -1847,6 +1847,10 @@ $('#lbAddToggle')?.addEventListener('click', () => {
   if (!body.hidden) $('#lbPromptInput')?.focus();
 });
 $('#lbAddConfirm')?.addEventListener('click', addPromptFromPreview);
+$('#lbAddClose')?.addEventListener('click', () => {
+  const body = $('#lbAddBody');
+  if (body) body.hidden = true;
+});
 $('#lbPromptInput')?.addEventListener('keydown', (e) => {
   // Ctrl/Cmd+Enter 快速添加，避免和换行冲突
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); addPromptFromPreview(); }
