@@ -18,6 +18,10 @@ BASE = config.BASE
 # The SaveImage node writes there; render() no longer copies a second set.
 OUT_DIR = config.WEBUI_OUT
 
+# All ComfyUI calls are to localhost. A system proxy (Clash on this machine)
+# would intercept 127.0.0.1 and return 502, so reuse the proxy-free opener.
+_urlopen = config._urlopen_local
+
 
 class ComfyError(RuntimeError):
     pass
@@ -28,17 +32,17 @@ def _post(path: str, payload: dict, timeout: int = 60) -> dict:
     req = urllib.request.Request(
         BASE + path, data=data, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with _urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
 def _get(path: str, timeout: int = 30) -> dict:
-    with urllib.request.urlopen(BASE + path, timeout=timeout) as r:
+    with _urlopen(BASE + path, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
 def _get_bytes(path: str, timeout: int = 120) -> bytes:
-    with urllib.request.urlopen(BASE + path, timeout=timeout) as r:
+    with _urlopen(BASE + path, timeout=timeout) as r:
         return r.read()
 
 
@@ -253,7 +257,7 @@ def interrupt_and_clear() -> None:
                 BASE + path,
                 data=json.dumps(payload).encode("utf-8") if payload is not None else b"",
                 headers={"Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with _urlopen(req, timeout=timeout) as r:
                 r.read()
         except Exception:
             pass

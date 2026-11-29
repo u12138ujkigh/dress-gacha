@@ -87,6 +87,72 @@ function Get-Listener {
         Select-Object -First 1).OwningProcess
 }
 
+# ---------------------------------------------------------------------------
+# 确保 ComfyUI 后端在线（出图依赖 127.0.0.1:8188）
+# 抽卡只抽词不需要 ComfyUI，但出图会 POST /prompt 到 8188；如果 ComfyUI 没开，
+# 点出图只会报 ConnectionRefusedError，看起来像"运行无效"。这里按需拉起后端，
+# 参数与 Comfy Desktop 注入的一致。放在"already running"分支之前调用，确保
+# 即使抽卡服务已在跑、只是 ComfyUI 关了，重新双击启动也能把它带起来。
+# ---------------------------------------------------------------------------
+function Ensure-Comfy {
+    $install = 'E:\Comfy-Desktop\ComfyUI-Installs\ComfyUI'
+    $py      = Join-Path $install 'ComfyUI\.venv\Scripts\python.exe'
+    $yaml    = 'C:\Users\ximu\AppData\Roaming\Comfy Desktop\instance-model-paths\inst-1795255477536.yaml'
+    $inDir   = 'E:\Comfy-Desktop\ComfyUI-Shared\input'
+    $outDir  = 'E:\Comfy-Desktop\ComfyUI-Shared\output'
+    $clog    = Join-Path $DATA 'comfy_backend.log'
+    $url     = 'http://127.0.0.1:8188/system_stats'
+
+    function Probe {
+        # 绕过系统代理直连本机，避免 Clash 把 127.0.0.1 请求拦成 502。
+        try {
+            $req = [System.Net.HttpWebRequest]::Create($url)
+            $req.Timeout = 2500
+            $req.Proxy = $null
+            $resp = $req.GetResponse()
+            $code = [int]$resp.StatusCode
+            $resp.Close()
+            return ($code -eq 200)
+        } catch { return $false }
+    }
+
+    if (Probe) { Trace 'comfy 8188 already online, skip'; return }
+    Trace 'comfy 8188 offline, starting backend'
+    if (-not (Test-Path $py)) { Trace "comfy python NOT FOUND: $py (出图将不可用)"; return }
+    foreach ($envKey in @('HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy')) {
+        try { Remove-Item "env:$envKey" -ErrorAction SilentlyContinue } catch {}
+    }
+    # Start-Process -ArgumentList 传数组时会用空格拼接；含空格的路径（yaml 在
+    # "Comfy Desktop"、input/output 在 "ComfyUI-Shared"）会被截断。必须手工拼成
+    # 一个完整命令行字符串，用双引号包裹每个路径，才能正确传给 python.exe。
+    $mainPy = Join-Path $install 'ComfyUI\main.py'
+    $argStr = '-s "' + $mainPy + '" --enable-assets --enable-manager' +
+              ' --extra-model-paths-config "' + $yaml + '"' +
+              ' --input-directory "' + $inDir + '"' +
+              ' --output-directory "' + $outDir + '"'
+    try {
+        Start-Process -FilePath $py -ArgumentList $argStr `
+            -WorkingDirectory $install -WindowStyle Hidden `
+            -RedirectStandardOutput $clog -RedirectStandardError "$clog.err"
+        Trace 'comfy backend spawned'
+    } catch {
+        Trace ("comfy spawn FAILED: " + $_.Exception.Message); return
+    }
+    $comfyUp = $false
+    for ($i = 0; $i -lt 30; $i++) {
+        Start-Sleep -Seconds 5
+        if (Probe) {
+            $comfyUp = $true
+            Trace "comfy 8188 online after $((($i+1)*5))s"
+            break
+        }
+    }
+    if (-not $comfyUp) { Trace "comfy TIMEOUT, see $clog (出图将不可用)" }
+}
+
+# 无论抽卡服务是否已在跑，都先确保 ComfyUI 在线。
+Ensure-Comfy
+
 $existing = Get-Listener
 if ($existing) {
     Trace "already running, listener=$existing"

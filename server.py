@@ -336,6 +336,10 @@ def render_moss_blocking(body: dict) -> dict:
         with RENDER_LOCK:
             if CANCEL_FLAG.is_set():
                 CANCEL_FLAG.clear()
+            # Bring ComfyUI up on demand if the user closed it. Without this an
+            # offline backend makes every render fail with ConnectionRefused,
+            # which looks like "the gacha app is broken".
+            config.ensure_comfy(wait=150)
             # Free any model left cached by a prior render/write before this one
             # loads its own — no stale VRAM/RAM model is kept between jobs.
             config.free_vram()

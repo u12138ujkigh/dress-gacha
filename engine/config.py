@@ -11,10 +11,40 @@ from __future__ import annotations
 import functools
 import json
 import os
+import subprocess
 import threading
+import time
 import urllib.request
 
 BASE = os.environ.get("COMFYUI_BASE", "http://127.0.0.1:8188")
+
+# ComfyUI Desktop install — used by ensure_comfy() to bring the backend back
+# up on demand. Overridable via env for other machines.
+_COMFY_INSTALL = r"E:\Comfy-Desktop\ComfyUI-Installs\ComfyUI"
+_COMFY_PY = os.path.join(_COMFY_INSTALL, "ComfyUI", ".venv", "Scripts", "python.exe")
+_COMFY_YAML = os.path.join(os.environ.get("APPDATA", r"C:\Users\ximu\AppData\Roaming"),
+                           "Comfy Desktop", "instance-model-paths",
+                           "inst-1795255477536.yaml")
+
+# A urllib opener that ignores the system proxy. On this machine a Clash proxy
+# is set globally; without this, requests to 127.0.0.1:8188 get 502'd and every
+# probe/render fails even though ComfyUI is up.
+_no_proxy = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_comfy_lock = threading.Lock()
+
+
+def _urlopen_local(url, timeout=5):
+    """urlopen to a localhost URL, bypassing any system proxy."""
+    return _no_proxy.open(url, timeout=timeout)
+
+
+def comfy_online() -> bool:
+    """True if the ComfyUI backend answers on ``/system_stats``."""
+    try:
+        with _urlopen_local(BASE + "/system_stats", 4) as r:
+            return r.status == 200
+    except Exception:
+        return False
 
 # Single source of truth for generated-image placement. The user's ComfyUI
 # Desktop keeps its output at E:\Comfy-Desktop\ComfyUI-Shared\output. This app's
@@ -35,17 +65,64 @@ def free_vram(timeout: float = 30) -> bool:
     and every `comfy:` write so a previous model's VRAM/RAM cache is gone first.
     """
     try:
-        with urllib.request.urlopen(BASE + "/queue", timeout=timeout) as r:
+        with _urlopen_local(BASE + "/queue", timeout=timeout) as r:
             q = json.loads(r.read().decode("utf-8"))
         if q.get("queue_running") or q.get("queue_pending"):
             return False
         body = json.dumps({"unload_models": True, "free_memory": True}).encode("utf-8")
         req = urllib.request.Request(BASE + "/free", data=body,
                                      headers={"Content-Type": "application/json"})
-        urllib.request.urlopen(req, timeout=timeout).read()
+        _no_proxy.open(req, timeout=timeout).read()
         return True
     except Exception:
         return False
+
+
+def ensure_comfy(wait: float = 150) -> bool:
+    """Bring the ComfyUI backend up if it is down. Returns True if online.
+
+    The render path calls this before submitting. The backend is spawned as a
+    child of this long-running server process (which lives in the user's
+    desktop session), so it persists. Args mirror what Comfy Desktop injects;
+    subprocess with an argv list quotes paths with spaces correctly.
+    """
+    if comfy_online():
+        return True
+    with _comfy_lock:
+        if comfy_online():          # double-check after acquiring the lock
+            return True
+        try:
+            if not os.path.isfile(_COMFY_PY) or not os.path.isfile(_COMFY_YAML):
+                return False
+            env = os.environ.copy()
+            for k in [k for k in env if k.lower() in ("http_proxy", "https_proxy")]:
+                env.pop(k, None)
+            env["PYTHONUNBUFFERED"] = "1"
+            shared = os.path.join(os.path.dirname(_COMFY_INSTALL), "ComfyUI-Shared")
+            args = [
+                _COMFY_PY, "-s", os.path.join(_COMFY_INSTALL, "ComfyUI", "main.py"),
+                "--enable-assets", "--enable-manager",
+                "--extra-model-paths-config", _COMFY_YAML,
+                "--input-directory", os.path.join(shared, "input"),
+                "--output-directory", COMFY_OUTPUT_ROOT,
+            ]
+            log_path = os.path.join(os.path.dirname(os.path.dirname(__file__)),
+                                    "data", "comfy_autostart.log")
+            os.makedirs(os.path.dirname(log_path), exist_ok=True)
+            logf = open(log_path, "a", encoding="utf-8", errors="ignore")
+            subprocess.Popen(
+                args, cwd=_COMFY_INSTALL, env=env, stdout=logf,
+                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                creationflags=0x00000008 | 0x00000200, close_fds=True,
+            )
+        except Exception:
+            return False
+    deadline = time.time() + wait
+    while time.time() < deadline:
+        if comfy_online():
+            return True
+        time.sleep(2)
+    return False
 
 # One ComfyUI, one GPU. Everything that drives ComfyUI — a `comfy:` local write
 # (text generation) and any image render — must own the GPU for its whole
