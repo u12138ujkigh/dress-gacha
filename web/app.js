@@ -3905,12 +3905,23 @@ $('#clearAll').onclick = () => {
   $('#grid').innerHTML = '<div class="empty"><p>已清空。</p></div>';
   $('#resultsTitle').textContent = '抽卡结果';
   state.draws = [];
+  clearCards();   // 同步清掉 localStorage，否则刷新后卡片会复活
 };
 
 $('#copyAll').onclick = () => {
   const cards = $$('.card .prompt').map((p) => p.textContent.trim()).filter(Boolean);
   if (!cards.length) { toast('还没有结果'); return; }
   copyText(cards.join('\n\n')).then(() => toast(`已复制 ${cards.length} 条`));
+};
+
+// 显式刷新：先把当前设置和卡片落盘，再带时间戳重载，确保绕过 WebView2 缓存
+// 加载最新前端代码。原生 pywebview 窗口没有地址栏/F5，这个按钮是唯一入口。
+$('#btnReload').onclick = () => {
+  try { flushState(); } catch (_) {}
+  try { saveCards(); } catch (_) {}
+  const u = new URL(location.href);
+  u.searchParams.set('_r', String(Date.now()));
+  location.replace(u.toString());
 };
 
 boot();
