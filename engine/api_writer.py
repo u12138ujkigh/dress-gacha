@@ -937,9 +937,9 @@ def compose_system(tier: str, style, extra_system: str = "") -> tuple[str, str, 
     return system, style_key, style_zh
 
 
-BLOCK_KEYS = ("language", "tier_method", "dimensions", "category", "detail",
-              "visual_style", "char_style", "composition", "head_prompt",
-              "brief")
+BLOCK_KEYS = ("language", "tier_method", "dimensions", "makeup", "category",
+              "detail", "visual_style", "char_style", "composition",
+              "head_prompt", "brief")
 
 
 # ---------------------------------------------------------------- headshot marker
@@ -986,10 +986,12 @@ HEAD_PROMPT_RULE = (
     "[本次人物的妆容皮肤][本次人物的颈饰与领口]。-"
 )
 
-# 可编辑的大头规则文件：rules/head_prompt.txt。改完即生效，无需改代码/重启。
+# 可编辑的规则文件：rules/。改完即生效，无需改代码/重启。
 _RULES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rules")
 _HEAD_RULE_FILE = os.path.join(_RULES_DIR, "head_prompt.txt")
 _head_rule_cache = {"text": None, "mtime": None}
+_MAKEUP_RULE_FILE = os.path.join(_RULES_DIR, "makeup_design.txt")
+_makeup_rule_cache = {"text": None, "mtime": None}
 
 
 def load_head_prompt_rule() -> str:
@@ -1011,6 +1013,35 @@ def load_head_prompt_rule() -> str:
     except Exception as e:
         _LOG.warn("读取大头规则文件失败，使用内置规则: %s" % e)
         return HEAD_PROMPT_RULE
+
+
+# 妆容设计细则文件缺失时的最小回退：宁可少写，也不能让构建中断。
+_MAKEUP_RULE_FALLBACK = (
+    "【妆容设计】底妆、眉、眼、腮红、唇逐项写清色号与施加范围；"
+    "妆容浓淡服从档位与人物风格，用户明确指定妆容时以用户为准；"
+    "不写发型、饰品、构图与服装，避免与其它板块冲突。"
+)
+
+
+def load_makeup_rule() -> str:
+    """读 rules/makeup_design.txt（按 mtime 缓存，热加载）；缺失/出错回退常量。"""
+    try:
+        mtime = os.path.getmtime(_MAKEUP_RULE_FILE)
+        if _makeup_rule_cache["text"] is not None and _makeup_rule_cache["mtime"] == mtime:
+            return _makeup_rule_cache["text"]
+        with open(_MAKEUP_RULE_FILE, "r", encoding="utf-8") as fh:
+            text = fh.read().strip()
+        if not text:
+            return _MAKEUP_RULE_FALLBACK
+        _makeup_rule_cache["text"] = text
+        _makeup_rule_cache["mtime"] = mtime
+        _LOG.info("妆容规则已从 rules/makeup_design.txt 热加载 (%d 字)" % len(text))
+        return text
+    except FileNotFoundError:
+        return _MAKEUP_RULE_FALLBACK
+    except Exception as e:
+        _LOG.warn("读取妆容规则文件失败，使用内置规则: %s" % e)
+        return _MAKEUP_RULE_FALLBACK
 
 
 def _dedupe_repeats(text: str, min_unit: int = 30, repeats: int = 3) -> str:
@@ -1258,6 +1289,13 @@ def build_prompt(brief: str, tier: str = "normal", style="random",
     out.add(_PB.Block(
         key="dimensions", label="设计维度与顺序",
         channel=_PB.SYSTEM, text=D.DIMENSIONS_TEXT, origin="固定",
+    ))
+    # 妆容深化细则：紧跟设计维度之后（妆容是设计顺序第 5 步）。规则文件内部
+    # 已声明它是「设计维度」第 5 项的细化而非新维度，并写明与档位/风格/构图
+    # /用户需求等其它板块的优先级与越界规则，因此不会与它们冲突。
+    out.add(_PB.Block(
+        key="makeup", label="妆容设计（执行细则）",
+        channel=_PB.SYSTEM, text=load_makeup_rule(), origin="固定",
     ))
     out.add(_PB.Block(
         key="category", label="服装选择与款式清单",

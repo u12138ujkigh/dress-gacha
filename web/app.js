@@ -1399,6 +1399,7 @@ const ALL_BLOCKS = [
   ['tier_method', '设计档位（方法全文）'],
   ['extra_template', '提示词规范/增强'],
   ['dimensions', '设计维度与顺序'],
+  ['makeup', '妆容设计'],
   ['category', '服装选择'],
   ['detail', '服装详细度'],
   ['visual_style', '视觉风格'],
@@ -1426,7 +1427,7 @@ function blockSet() {
  * deliberately unticked is indistinguishable from one added after the save, and
  * every load would quietly turn it back on.
  */
-const BLOCK_SCHEMA = 3;      // bump when ALL_BLOCKS gains a key
+const BLOCK_SCHEMA = 4;      // bump when ALL_BLOCKS gains a key (4: +makeup)
 
 function migrateEnabledBlocks(snap, schema) {
   const known = ALL_BLOCKS.map(b => b[0]);
