@@ -1793,6 +1793,65 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') $('#lightbox').hidden = true;
 });
 
+/* -------------------------------------------------- 图片预览区：添加提示词
+ * 手动填一条提示词，生成一张与抽卡结果同款的卡片：可复制 / 出这张 / 删除，
+ * 并随 localStorage 一起持久化。只填一条词，不拆大头版（prompt_headshot 留空）。
+ */
+function addPromptFromPreview() {
+  const input = $('#lbPromptInput');
+  const text = (input?.value || '').trim();
+  if (!text) { toast('先输入一条提示词'); input?.focus(); return; }
+
+  const grid = $('#grid');
+  const empty = $('#empty');
+  if (empty) empty.remove();   // 去掉"选好参数…"占位
+
+  const d = {
+    prompt: text,
+    prompt_headshot: '',       // 手动词只有一条，不拆大头版
+    title_zh: '手动添加',
+    meta_zh: '',
+    notes: '',
+    narrative_zh: '',
+    tier_zh: '手动',
+    tier: 'manual',
+    negative: '',
+    seed: null,
+    view: '',
+    backdrop: '',
+    variant: 'main',
+    image: '',
+    images: {},
+    design_secs: null,
+    render_secs: null,
+    created_at: Date.now(),
+  };
+  const el = cardEl(d, $$('#grid .card').length);
+  grid.appendChild(el);
+  layoutGrid();
+  saveCards();
+  const n = $$('#grid .card').length;
+  $('#resultsTitle').textContent = `结果 · ${n} 张`;
+
+  // 重置并收起输入面板
+  input.value = '';
+  const body = $('#lbAddBody');
+  if (body) body.hidden = true;
+  toast('已添加 1 条提示词');
+}
+
+$('#lbAddToggle')?.addEventListener('click', () => {
+  const body = $('#lbAddBody');
+  if (!body) return;
+  body.hidden = !body.hidden;
+  if (!body.hidden) $('#lbPromptInput')?.focus();
+});
+$('#lbAddConfirm')?.addEventListener('click', addPromptFromPreview);
+$('#lbPromptInput')?.addEventListener('keydown', (e) => {
+  // Ctrl/Cmd+Enter 快速添加，避免和换行冲突
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); addPromptFromPreview(); }
+});
+
 /* ------------------------------------------------------------------ api UI */
 function renderApiTiers() {
   const box = $('#apiTiers');

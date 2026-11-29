@@ -480,6 +480,17 @@
   <img id="lightboxImg" alt="">
   <button class="lb-close" id="lightboxClose">✕</button>
   <div class="lb-cap" id="lightboxCap"></div>
+  <!-- 图片预览区里手动添加提示词：生成一张与抽卡结果同款的卡片 -->
+  <div class="lb-add" id="lbAdd">
+    <button type="button" class="lb-add-toggle" id="lbAddToggle" title="手动添加一条提示词，生成一张可出图的卡片">＋ 添加提示词</button>
+    <div class="lb-add-body" id="lbAddBody" hidden>
+      <textarea id="lbPromptInput" rows="4" placeholder="粘贴或输入一条提示词…" spellcheck="false"></textarea>
+      <div class="lb-add-actions">
+        <span class="lb-add-note">添加后成为一张卡片，可复制 / 出这张</span>
+        <button type="button" class="btn primary sm" id="lbAddConfirm">添加</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script src="/web/app.js"></script>
