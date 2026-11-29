@@ -53,13 +53,16 @@ RENDER_STALE_AFTER = 40.0     # seconds without a status poll -> abandoned
 RENDER_START_GRACE = 20.0     # grace for a just-submitted job (before first poll)
 SERVER = None  # set in main(); /api/quit uses it to shut the loop down
 
-# The WebUI app window pings /api/heartbeat every few seconds. If those pings
-# stop for good (window closed), the daemon below exits the server so no
-# orphaned backend is left running. A page refresh only interrupts pings for a
-# second or two, well under the timeout, so it never trips the shutdown.
+# The WebUI window pings /api/heartbeat every few seconds so the *page* can
+# tell whether its backend is still alive. This is intentionally one-way:
+# the server NEVER exits just because pings stopped. WebView2 throttles timers
+# on a backgrounded/minimized window, so a missing ping is not a reliable
+# "window closed" signal and used to kill a perfectly healthy backend while
+# its window was still open (the "click render -> instant fail" symptom).
+# Shutdown is driven only by the explicit /api/quit call from the native
+# window's X button / 退出 button (see desktop_window.py::do_quit).
 HEARTBEAT = {"t": 0.0, "seen": False}
 HEARTBEAT_LOCK = threading.Lock()
-HEARTBEAT_TIMEOUT = 12.0  # seconds with no ping -> assume the window was closed
 
 
 def state_busy_render() -> bool:
@@ -510,8 +513,8 @@ class Handler(BaseHTTPRequestHandler):
             self._file(os.path.join(WEB, rel))
             return
         if p == "/api/heartbeat":
-            # GET form (used by the WebUI window keepalive). POST also accepted
-            # below; both just refresh the timestamp.
+            # Liveness ping from the page. We record it and always answer so
+            # the page can see the backend is up; nothing here shuts us down.
             with HEARTBEAT_LOCK:
                 HEARTBEAT["t"] = time.time()
                 HEARTBEAT["seen"] = True
@@ -1109,9 +1112,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if p == "/api/heartbeat":
-            # The WebUI app window pings this while it is open. Only the app
-            # window (or any tab of this UI) sends it; the daemon in main()
-            # exits the server once pings stop for HEARTBEAT_TIMEOUT seconds.
+            # Liveness ping from the page; see the GET handler. Never fatal.
             with HEARTBEAT_LOCK:
                 HEARTBEAT["t"] = time.time()
                 HEARTBEAT["seen"] = True
@@ -1193,33 +1194,6 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": str(e)}, 502)
 
 
-def _heartbeat_watch():
-    """Exit the server once the WebUI window stops sending heartbeats.
-
-    Only arms after the first ping arrives, so starting the server before the
-    app window is opened does not kill it during that gap. A refresh pauses
-    pings for ~1s, far below the 12s timeout, so it is never mistaken for a
-    closed window.
-    """
-    while True:
-        time.sleep(2.0)
-        with HEARTBEAT_LOCK:
-            seen = HEARTBEAT["seen"]
-            last = HEARTBEAT["t"]
-        if not seen:
-            continue
-        if time.time() - last < HEARTBEAT_TIMEOUT:
-            continue
-        print("[heartbeat] 窗口心跳停止 %.0fs，关闭后台服务" % HEARTBEAT_TIMEOUT)
-        srv = SERVER
-        if srv:
-            try:
-                srv.shutdown()
-            except Exception:
-                pass
-        os._exit(0)
-
-
 def _thread_excepthook(args):
     """后台 worker 线程里漏出的异常也落盘（不会冒泡到 HTTP guard）。"""
     applog.log_exc("后台线程崩溃: %s" % getattr(args.thread, "name", "?"), args.exc_value)
@@ -1252,8 +1226,8 @@ def main():
     ThreadingHTTPServer.allow_reuse_address = True
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     SERVER = srv
-    # Close the backend when the WebUI app window is closed (heartbeat stops).
-    threading.Thread(target=_heartbeat_watch, daemon=True).start()
+    # No heartbeat watchdog: the backend stays up until the native window
+    # explicitly POSTs /api/quit. See the note at the HEARTBEAT declaration.
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

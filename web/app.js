@@ -291,14 +291,41 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ------------------------------------------------------------------ keepalive
- * Tell the backend this window is open. The server exits when these pings
- * stop for ~12s, so closing the standalone app window shuts down the backend
- * too — no orphaned python process left behind. A page refresh pauses pings
- * for only a moment, well under the timeout, so it does not trip the exit.
+ * Ping the backend so the *page* knows it is still alive. The backend never
+ * exits on missing pings anymore (WebView2 throttles background timers). If
+ * several pings fail in a row the backend is genuinely gone — show a clear
+ * hint instead of letting "出图" fail instantly with no explanation. Native
+ * window close still calls /api/quit explicitly to shut the backend down.
  */
+let hbMisses = 0;
+let hbWarnShown = false;
+function showBackendLost(lost) {
+  let el = document.getElementById('backendLostHint');
+  if (lost) {
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'backendLostHint';
+      el.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);' +
+        'z-index:99999;background:#b3261e;color:#fff;padding:12px 22px;border-radius:10px;' +
+        'box-shadow:0 6px 24px rgba(0,0,0,.35);font:600 14px/1.5 system-ui,sans-serif;' +
+        'text-align:center;cursor:pointer';
+      el.innerHTML = '后端服务已断开 — 请关闭窗口后重新双击「重启.vbs」<br>' +
+        '<span style="font-weight:400;font-size:12px;opacity:.85">点此可重试连接</span>';
+      el.addEventListener('click', () => { hbMisses = 0; pingServer(); });
+      document.body.appendChild(el);
+    }
+    el.style.display = '';
+  } else if (el) {
+    el.style.display = 'none';
+  }
+  hbWarnShown = lost;
+}
 function pingServer() {
-  try { fetch('/api/heartbeat', { cache: 'no-store' }).catch(() => {}); }
-  catch (_) { /* server may be restarting */ }
+  try {
+    fetch('/api/heartbeat', { cache: 'no-store' })
+      .then(r => { if (!r.ok) throw 0; hbMisses = 0; if (hbWarnShown) showBackendLost(false); })
+      .catch(() => { if (++hbMisses >= 3) showBackendLost(true); });
+  } catch (_) { if (++hbMisses >= 3) showBackendLost(true); }
 }
 pingServer();
 setInterval(pingServer, 3000);
