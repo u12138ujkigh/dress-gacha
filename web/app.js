@@ -307,6 +307,7 @@ document.addEventListener('visibilitychange', () => {
 const PRESET_KEY = 'dress-gacha/presets';
 const PRESET_TOAST_KEY = 'dg_preset_toast';
 let presetDelArmed = '';   // id whose delete button waits for a second click
+let presetRenameId = '';   // id whose name is being edited inline
 
 function readPresets() {
   try {
@@ -339,10 +340,22 @@ function renderPresetList() {
     row.className = 'preset-item' + (p.id === o.activeId ? ' active' : '');
     row.dataset.id = p.id;
 
-    const name = document.createElement('span');
-    name.className = 'preset-name';
-    name.textContent = p.name;       // textContent: a preset name can't inject HTML
-    name.title = p.name;
+    // Inline input while renaming, plain text otherwise.
+    let name;
+    if (presetRenameId === p.id) {
+      name = document.createElement('input');
+      name.type = 'text';
+      name.className = 'preset-rename-input';
+      name.value = p.name;
+      name.maxLength = 40;
+      name.dataset.id = p.id;
+      name.title = '回车确认 · Esc 取消';
+    } else {
+      name = document.createElement('span');
+      name.className = 'preset-name';
+      name.textContent = p.name;     // textContent: a preset name can't inject HTML
+      name.title = p.name;
+    }
 
     const date = document.createElement('span');
     date.className = 'preset-date';
@@ -353,6 +366,21 @@ function renderPresetList() {
     load.className = 'mini';
     load.dataset.act = 'load';
     load.textContent = '加载';
+    load.title = '加载这套配置（会重载页面）';
+
+    const update = document.createElement('button');
+    update.type = 'button';
+    update.className = 'mini';
+    update.dataset.act = 'update';
+    update.textContent = '更新';
+    update.title = '用当前设置覆盖这个预设';
+
+    const rename = document.createElement('button');
+    rename.type = 'button';
+    rename.className = 'mini';
+    rename.dataset.act = 'rename';
+    rename.textContent = '改名';
+    rename.title = '重命名这个预设';
 
     const del = document.createElement('button');
     del.type = 'button';
@@ -361,7 +389,7 @@ function renderPresetList() {
     del.textContent = presetDelArmed === p.id ? '确认?' : '✕';
     del.title = presetDelArmed === p.id ? '再点一次确认删除' : '删除预设';
 
-    row.append(name, date, load, del);
+    row.append(name, date, load, update, rename, del);
     box.appendChild(row);
   });
 }
@@ -446,6 +474,60 @@ function deletePreset(id) {
   toast('已删除预设');
 }
 
+/** Turn one row's name into an editable field. */
+function startRename(id) {
+  presetRenameId = id;
+  presetDelArmed = '';
+  renderPresetList();
+  const inp = $('.preset-rename-input');
+  if (inp) { inp.focus(); inp.select(); }
+}
+
+/** Enter / blur commits, Esc cancels. An empty or duplicate name keeps the
+ *  field open so the user can fix it instead of silently losing the edit. */
+function finishRename(id, commit) {
+  if (presetRenameId !== id) return;
+  const inp = $$('.preset-rename-input').find(el => el.dataset.id === id);
+  if (commit) {
+    const newName = (inp?.value || '').trim();
+    if (!newName) { toast('名字不能为空'); inp?.focus(); return; }
+    const o = readPresets();
+    if (o.list.some(x => x.id !== id && x.name === newName)) {
+      toast('已有同名预设，换个名字');
+      inp?.focus(); inp?.select();
+      return;
+    }
+    const p = o.list.find(x => x.id === id);
+    if (p) {
+      p.name = newName;
+      writePresets(o);
+      toast('已重命名为：' + newName);
+    }
+  }
+  presetRenameId = '';
+  renderPresetList();
+}
+
+/** Overwrite one preset's snapshot with the settings currently on screen. */
+function updatePreset(id) {
+  const o = readPresets();
+  const p = o.list.find(x => x.id === id);
+  if (!p) { toast('预设不存在'); return; }
+
+  flushState();                      // 把最后敲的字也写进主存储
+  const snap = snapshotState();
+  snap.blockSchema = BLOCK_SCHEMA;
+
+  p.snap = snap;                     // 整套当前配置覆盖
+  p.created = Date.now();            // 作为「最后修改时间」
+  o.activeId = id;
+  writePresets(o);
+  presetDelArmed = '';
+  presetRenameId = '';
+  renderPresetList();
+  toast('已用当前设置更新：' + p.name);
+}
+
 function wirePresets() {
   const btn = $('#btnPreset');
   const pop = $('#presetPop');
@@ -469,18 +551,45 @@ function wirePresets() {
   $('#presetList')?.addEventListener('click', (e) => {
     const item = e.target.closest('.preset-item');
     if (!item) return;
+    // Most row actions re-render the list, which detaches e.target from the
+    // DOM. Without this, the document-level "clicked outside" handler below
+    // sees a disconnected node and closes the panel mid-action.
+    e.stopPropagation();
     const act = e.target.dataset.act;
     if (act === 'load') applyPreset(item.dataset.id);
+    else if (act === 'update') updatePreset(item.dataset.id);
+    else if (act === 'rename') startRename(item.dataset.id);
     else if (act === 'del') deletePreset(item.dataset.id);
+  });
+  $('#presetList')?.addEventListener('keydown', (e) => {
+    const inp = e.target.closest('.preset-rename-input');
+    if (!inp) return;
+    if (e.key === 'Enter') {
+      e.preventDefault(); e.stopPropagation();
+      finishRename(inp.dataset.id, true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      finishRename(inp.dataset.id, false);   // Esc 取消，别连面板一起关掉
+    }
+  });
+  $('#presetList')?.addEventListener('focusout', (e) => {
+    const inp = e.target.closest('.preset-rename-input');
+    if (inp) finishRename(inp.dataset.id, true);
   });
   // 点面板外面收起；按钮本身已 stopPropagation
   document.addEventListener('click', (e) => {
     if (pop.hidden) return;
+    // A row action may have rebuilt the list during this same click; treat a
+    // detached target as "inside" rather than as an outside click.
+    if (!e.target.isConnected) return;
     if (pop.contains(e.target) || e.target === btn) return;
     pop.hidden = true;
     btn.classList.remove('on');
   });
   document.addEventListener('keydown', (e) => {
+    // The inline rename editor calls preventDefault() on Enter/Escape; if that
+    // key already closed the editor, don't also tear down the whole panel.
+    if (e.defaultPrevented) return;
     if (e.key === 'Escape' && !pop.hidden) {
       pop.hidden = true;
       btn.classList.remove('on');
