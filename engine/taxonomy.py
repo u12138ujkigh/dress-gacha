@@ -113,16 +113,16 @@ CATEGORIES: list[dict] = [
             "pencil or mermaid line, slit position, petticoat support, fabric drape"
         ),
         "subs": [
-            ("skirt_len", "按裙长",
+            ("skirt_len", "超短与迷笛长裙",
              "skirt length stated precisely: micro mini, above knee, midi calf, tea length, "
              "ankle or floor-sweeping maxi, hem finished clean or raw",
              "超短裙、及膝裙、迷笛中长裙、茶歇长裙、及踝拖地长裙"),
-            ("skirt_shape", "按廓形与工艺",
+            ("skirt_shape", "百褶与包臀伞裙",
              "skirt silhouette and construction: fine accordion pleats, box pleats, "
              "tiered ruffle cake, straight one-step, high-slit pencil, mermaid with flounce, "
              "A-line, full circle, tulle tutu, high-low tail",
              "细密风琴百褶裙、宽褶学院百褶裙、不规则压褶裙、木耳边蛋糕裙、直筒一步裙、高腰包臀铅笔裙、高开衩包臀裙、鱼尾荷叶边半裙、经典A字半裙、360度大摆伞裙、网纱蓬蓬裙、前短后长燕尾半裙"),
-            ("skirt_fabric", "按特色面料",
+            ("skirt_fabric", "缎面与牛仔皮革裙",
              "skirt in a signature fabric: bias-cut silk satin with liquid fall, "
              "heavy sequin or bead embroidery, washed denim with slit, PU leather A-line, "
              "Scottish tweed check, ribbed knit bodycon",
@@ -419,12 +419,12 @@ CATEGORIES: list[dict] = [
             "jade and pearl and filigree metal"
         ),
         "subs": [
-            ("ef_xianxia", "仙侠飘逸风",
-             "cultivation sect or celestial: sect disciple uniform in pale white or sky blue or light azure, "
-             "cross-collar wide sleeve, jade token; goddess gown in multi-layer gradient silk chiffon, "
-             "metres-long gauze stole, pearl fringe bodice, crane and cloud white-gold embroidery",
-             "宗门制式弟子服、上仙神女华服"),
-            ("ef_demon", "玄幻神女与魔族妖灵",
+            ("ef_xianxia", "宗门弟子服与广袖",
+             "cultivation sect uniform: sect disciple uniform in pale white or sky blue or light azure, "
+             "cross-collar wide sleeve, jade token, metres-long gauze stole, "
+             "crane and cloud white-gold embroidery, layered chiffon hem with clean structural lines",
+             "宗门制式弟子服、仙门广袖长袍"),
+            ("ef_demon", "暗黑魔族高开衩战裙",
              "demon and spirit: black-red or purple-gold or ink-blue palette, heavy gold thread "
              "three-dimensional embroidery, high-slit long skirt, carved metal pauldron and corset, "
              "floor-length dark-pattern cloak; fox or flower or snake or feather spirit forms",
@@ -443,14 +443,14 @@ CATEGORIES: list[dict] = [
              "cyber-guochao: traditional cross-collar qixiong structure in reflective technical waterproof fabric, "
              "ink-wash landscape gradient print, metallic prosthetic limb with Suzhou-embroidered qipao",
              "传统交领齐胸结构+反光机能防水面料、水墨山水渐变印花现代礼服、金属机械义肢搭配苏绣旗袍"),
-            ("ef_fairy", "仙子",
+            ("ef_fairy", "蝶翼薄纱仙子裙",
              "fairy: delicate translucent layered gauze in pale pink, white or soft mint; "
              "butterfly or cicada-wing organza cape; petal-shaped hem with drifting ribbon tails; "
              "small blossoms and dewdrop crystal beads scattered over the bodice; "
              "thin gold filigree circlet with dangling tassels; barefoot or translucent silk slippers; "
              "a two to three metre light veil that floats rather than drapes",
              "轻纱薄透藕粉月白薄荷、蝶翼薄纱披帛、花瓣状飘带下摆、胸前散落小朵花枝与露珠水晶、细金丝冠垂流苏、赤足或透纱软履、两三米轻纱飘浮不垂坠"),
-            ("ef_goddess", "东方女神",
+            ("ef_goddess", "鎏金曳地女神袍",
              "Eastern goddess: majestic floor-length robe in deep vermilion-gold or imperial purple; "
              "wide structured shoulder cape embroidered with sun and cloud; "
              "heavy gold-thread brocade panel down the centre front; "
@@ -536,7 +536,7 @@ CATEGORIES: list[dict] = [
              "metal waist chain and knee boot; preppy cropped blazer with asymmetric plaid pleats and tie; "
              "underground idol rococo stage dress with tiered skirt, oversized bow, lace glove and mini hat",
              "甜酷女团风、学院打歌服、日系地下偶像洛可可舞台装"),
-            ("acg_trope", "经典职业与人设",
+            ("acg_trope", "魔法少女与女仆装",
              "anime trope: magical girl transform outfit in saturated pink-blue-white with oversized gem bow, "
              "ruffled puff skirt, OTK sock; Japanese maid dress in black-white with ruffled apron and lace headband; "
              "nun habit or battle-nun high-slit version; bunny suit in patent or satin bandeau with ears and cuffs",
@@ -559,7 +559,7 @@ CATEGORIES: list[dict] = [
             "what hardware holds it, and where it ends"
         ),
         "subs": [
-            ("rp_occupation", "职业扮演制服",
+            ("rp_occupation", "情趣向职业制服",
              "occupational roleplay: fitted lace-up white shirt with bodycon micro skirt office secretary; "
              "high-slit sheer nurse dress with cross headband and white stocking; "
              "backless strapped flight-attendant uniform with scarf and pillbox hat; "
