@@ -118,6 +118,12 @@ function snapshotState() {
 }
 
 function writeState() {
+  // Loading a preset swaps STORE_KEY to the preset snapshot and then reloads.
+  // That navigation fires pagehide -> flushState(); without this guard the
+  // still-old DOM would be written straight back over the snapshot we just set.
+  // sessionStorage (not a window flag) so it works across script worlds.
+  try { if (sessionStorage.getItem('dg_preset_loading') === '1') return; }
+  catch (_) {}
   try {
     const _snap = snapshotState();
     _snap.blockSchema = BLOCK_SCHEMA;
@@ -289,6 +295,198 @@ window.addEventListener('pagehide', flushState);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushState();
 });
+
+/* ------------------------------------------------------------------ presets
+ * A preset is a full snapshot of every configuration control, taken with the
+ * same snapshotState() that powers ordinary reload persistence. Loading one
+ * writes that snapshot back into the main store and reloads, so *all* the
+ * existing restore logic (async model lists, sampling options, head base model,
+ * module migration, render preset) runs unchanged — there is no second restore
+ * path that could drift out of sync with the real one.
+ */
+const PRESET_KEY = 'dress-gacha/presets';
+const PRESET_TOAST_KEY = 'dg_preset_toast';
+let presetDelArmed = '';   // id whose delete button waits for a second click
+
+function readPresets() {
+  try {
+    const o = JSON.parse(localStorage.getItem(PRESET_KEY) || 'null');
+    if (o && Array.isArray(o.list)) return { list: o.list, activeId: o.activeId || '' };
+  } catch (_) {}
+  return { list: [], activeId: '' };
+}
+
+function writePresets(o) {
+  try { localStorage.setItem(PRESET_KEY, JSON.stringify(o)); }
+  catch (_) { toast('保存失败：浏览器存储不可用'); }
+}
+
+function presetDate(ts) {
+  const d = new Date(ts || Date.now());
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function renderPresetList() {
+  const box = $('#presetList');
+  if (!box) return;
+  const o = readPresets();
+  box.innerHTML = '';
+  if (!o.list.length) return;   // CSS :empty shows the hint
+
+  o.list.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'preset-item' + (p.id === o.activeId ? ' active' : '');
+    row.dataset.id = p.id;
+
+    const name = document.createElement('span');
+    name.className = 'preset-name';
+    name.textContent = p.name;       // textContent: a preset name can't inject HTML
+    name.title = p.name;
+
+    const date = document.createElement('span');
+    date.className = 'preset-date';
+    date.textContent = presetDate(p.created);
+
+    const load = document.createElement('button');
+    load.type = 'button';
+    load.className = 'mini';
+    load.dataset.act = 'load';
+    load.textContent = '加载';
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'mini danger' + (presetDelArmed === p.id ? ' armed' : '');
+    del.dataset.act = 'del';
+    del.textContent = presetDelArmed === p.id ? '确认?' : '✕';
+    del.title = presetDelArmed === p.id ? '再点一次确认删除' : '删除预设';
+
+    row.append(name, date, load, del);
+    box.appendChild(row);
+  });
+}
+
+function saveCurrentPreset() {
+  const inp = $('#presetName');
+  const name = (inp?.value || '').trim();
+  if (!name) { toast('先给预设起个名字'); inp?.focus(); return; }
+
+  flushState();                      // 把最后敲的字也写进主存储
+  const snap = snapshotState();
+  snap.blockSchema = BLOCK_SCHEMA;
+
+  const o = readPresets();
+  const old = o.list.find(p => p.name === name);
+  if (old) {
+    old.snap = snap;                 // 同名 = 覆盖更新，不产生重复条目
+    old.created = Date.now();
+    o.activeId = old.id;
+    toast('已更新预设：' + name);
+  } else {
+    const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    o.list.push({ id, name, created: Date.now(), snap });
+    o.activeId = id;
+    toast('已保存预设：' + name);
+  }
+  writePresets(o);
+  if (inp) inp.value = '';
+  presetDelArmed = '';
+  renderPresetList();
+}
+
+function applyPreset(id) {
+  const o = readPresets();
+  const p = o.list.find(x => x.id === id);
+  if (!p) { toast('预设不存在'); return; }
+
+  try { saveCards(); } catch (_) {}
+  // 让预设快照成为「上次留下来的设置」，reload 后 applySavedState() 会完整恢复。
+  // 先立标志：随即的 location.replace 会触发 pagehide -> flushState()，
+  // 不拦住它就会把还没更新的 DOM 值写回去，把刚设好的快照覆盖掉。
+  try { sessionStorage.setItem('dg_preset_loading', '1'); } catch (_) {}
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(p.snap)); }
+  catch (_) {
+    try { sessionStorage.removeItem('dg_preset_loading'); } catch (_) {}
+    toast('加载失败：浏览器存储不可用'); return;
+  }
+  o.activeId = id;
+  writePresets(o);
+  try { sessionStorage.setItem(PRESET_TOAST_KEY, '已加载预设：' + p.name); } catch (_) {}
+
+  const u = new URL(location.href);
+  u.searchParams.set('_p', String(Date.now()));   // 绕过 WebView2 缓存
+  location.replace(u.toString());
+}
+
+function consumePresetToast() {
+  // A successful preset load left this guard set before reload; the new page
+  // has already restored the snapshot, so it's safe to lift it now.
+  try { sessionStorage.removeItem('dg_preset_loading'); } catch (_) {}
+  try {
+    const m = sessionStorage.getItem(PRESET_TOAST_KEY);
+    if (!m) return;
+    sessionStorage.removeItem(PRESET_TOAST_KEY);
+    setTimeout(() => toast(m), 350);
+  } catch (_) {}
+}
+
+function deletePreset(id) {
+  if (presetDelArmed !== id) {
+    presetDelArmed = id;
+    renderPresetList();
+    toast('再点一次「确认?」删除');
+    return;
+  }
+  const o = readPresets();
+  o.list = o.list.filter(p => p.id !== id);
+  if (o.activeId === id) o.activeId = '';
+  writePresets(o);
+  presetDelArmed = '';
+  renderPresetList();
+  toast('已删除预设');
+}
+
+function wirePresets() {
+  const btn = $('#btnPreset');
+  const pop = $('#presetPop');
+  if (!btn || !pop) return;
+
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const show = pop.hidden;
+    pop.hidden = !show;
+    btn.classList.toggle('on', show);
+    if (show) { presetDelArmed = ''; renderPresetList(); }
+  };
+  $('#presetClose')?.addEventListener('click', () => {
+    pop.hidden = true;
+    btn.classList.remove('on');
+  });
+  $('#presetSave')?.addEventListener('click', saveCurrentPreset);
+  $('#presetName')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); saveCurrentPreset(); }
+  });
+  $('#presetList')?.addEventListener('click', (e) => {
+    const item = e.target.closest('.preset-item');
+    if (!item) return;
+    const act = e.target.dataset.act;
+    if (act === 'load') applyPreset(item.dataset.id);
+    else if (act === 'del') deletePreset(item.dataset.id);
+  });
+  // 点面板外面收起；按钮本身已 stopPropagation
+  document.addEventListener('click', (e) => {
+    if (pop.hidden) return;
+    if (pop.contains(e.target) || e.target === btn) return;
+    pop.hidden = true;
+    btn.classList.remove('on');
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !pop.hidden) {
+      pop.hidden = true;
+      btn.classList.remove('on');
+    }
+  });
+}
 
 /* ------------------------------------------------------------------ keepalive
  * Ping the backend so the *page* knows it is still alive. The backend never
@@ -789,6 +987,8 @@ async function boot() {
   wireSampling();
   loadModels(false);
   startModelAutoRefresh();
+  wirePresets();
+  consumePresetToast();
 }
 
 /* ------------------------------------------------------------------ sampling

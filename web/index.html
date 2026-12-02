@@ -19,11 +19,26 @@
         <button class="mode-btn active" data-mode="lexicon">词库抽卡</button>
         <button class="mode-btn" data-mode="api">API 设计</button>
       </nav>
+      <button class="preset-btn" id="btnPreset" type="button" title="保存 / 加载当前配置方案（两种模式通用）">预设</button>
     </div>
     <!-- API 设计档位：压缩成 chips，常驻标题栏左侧，不超过中线。
          词库模式下隐藏，由 app.js 在切换模式时控制。 -->
     <div class="tiers" id="apiTiers" style="display:none"></div>
   </header>
+
+    <!-- ===== 配置预设：顶栏「预设」按钮唤起，两种模式通用 ===== -->
+    <div class="preset-pop" id="presetPop" hidden>
+      <div class="preset-pop-head">
+        <span>配置预设</span>
+        <button type="button" class="preset-x" id="presetClose" title="关闭">✕</button>
+      </div>
+      <div class="preset-list" id="presetList"></div>
+      <div class="preset-new">
+        <input type="text" id="presetName" placeholder="给当前设置起个名字…" maxlength="40" spellcheck="false">
+        <button type="button" class="btn primary sm" id="presetSave">保存当前设置</button>
+      </div>
+      <p class="preset-hint">保存档位 / 风格 / 模型 / LoRA / 采样与出图参数 / 模块勾选等全部配置</p>
+    </div>
 
     <!-- ======================= 设置区（两栏） ======================= -->
     <section class="panel">
